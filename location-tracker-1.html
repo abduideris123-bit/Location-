@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="am">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>የቦታ መከታተያ</title>
+<meta name="theme-color" content="#1a7a4c">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: linear-gradient(160deg,#0f2f22 0%,#1a7a4c 45%,#0f2f22 100%);
+    min-height:100vh; color:#fff; padding:16px;
+  }
+  .wrap { max-width:480px; margin:0 auto; }
+  header { text-align:center; padding:20px 0 10px; }
+  header h1 { font-size:1.4rem; font-weight:700; }
+  header p { opacity:.8; font-size:.85rem; margin-top:4px; }
+
+  .card {
+    background:rgba(255,255,255,0.08);
+    border:1px solid rgba(255,255,255,0.15);
+    border-radius:18px; padding:18px; margin-bottom:14px;
+    backdrop-filter: blur(6px);
+  }
+
+  .status-dot { width:12px; height:12px; border-radius:50%; display:inline-block; margin-left:6px; background:#888; }
+  .status-dot.on { background:#3ddc84; box-shadow:0 0 10px #3ddc84; animation:pulse 1.5s infinite; }
+  @keyframes pulse { 0%{opacity:1} 50%{opacity:.4} 100%{opacity:1} }
+
+  .status-row { display:flex; justify-content:space-between; align-items:center; font-size:1rem; }
+  .status-row b { font-weight:600; }
+
+  .info-line { display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid rgba(255,255,255,0.08); font-size:.9rem; }
+  .info-line:last-child { border-bottom:none; }
+  .info-line span:first-child { opacity:.7; }
+
+  button {
+    width:100%; padding:16px; border:none; border-radius:14px;
+    font-size:1.05rem; font-weight:700; cursor:pointer; margin-top:8px;
+    transition: transform .1s;
+  }
+  button:active { transform:scale(0.97); }
+  .btn-start { background:#3ddc84; color:#04321b; }
+  .btn-install { background:#ffc107; color:#3a2a00; }
+  .btn-stop { background:#e74c3c; color:#fff; }
+  .btn-secondary { background:rgba(255,255,255,0.12); color:#fff; border:1px solid rgba(255,255,255,0.25); }
+
+  input, select {
+    width:100%; padding:13px; border-radius:10px; border:1px solid rgba(255,255,255,0.25);
+    background:rgba(255,255,255,0.08); color:#fff; font-size:.95rem; margin-bottom:10px;
+  }
+  input::placeholder { color:rgba(255,255,255,0.5); }
+  label { font-size:.8rem; opacity:.75; display:block; margin-bottom:4px; }
+
+  .log { max-height:150px; overflow-y:auto; font-size:.78rem; }
+  .log-item { padding:6px 0; border-bottom:1px solid rgba(255,255,255,0.07); display:flex; justify-content:space-between; }
+  .log-item.err { color:#ff8a8a; }
+  .log-item.ok { color:#8ef0b0; }
+
+  .warn-box {
+    background:rgba(255,193,7,0.15); border:1px solid rgba(255,193,7,0.4);
+    border-radius:12px; padding:12px; font-size:.82rem; line-height:1.5; margin-bottom:14px;
+  }
+
+  .toggle-link { text-align:center; font-size:.85rem; opacity:.7; margin-top:10px; text-decoration:underline; cursor:pointer; }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>📍 አውቶማቲክ የቦታ መከታተያ</h1>
+    <p>በየ 30 ሰከንድ ቦታዎን በቴሌግራም ይላካል</p>
+  </header>
+
+  <div class="warn-box" id="warnBox">
+    ⚠️ <b>ማሳሰቢያ፡</b> ይህ App ስክሪኑ ክፍት ሆኖ እያለ በትክክል ይሰራል። ስክሪኑ ሲዘጋ/ሲቆለፍ የ Android/iOS ገደብ ስለሆነ መላክ ሊቆም ይችላል። ስለዚህ ክትትል በሚደረግበት ወቅት ስልኩ ተከፍቶ (ስክሪን በርቶ) እንዲቆይ ያድርጉ፣ ወይም ከታች ያለውን "ስክሪን ንቁ ማድረጊያ" ያብሩ።
+  </div>
+
+  <div class="card">
+    <div class="status-row">
+      <span>ሁኔታ፡ <b id="statusText">ቆሟል</b></span>
+      <span class="status-dot" id="statusDot"></span>
+    </div>
+  </div>
+
+  <div class="card" id="settingsCard">
+    <label>Telegram Bot Token</label>
+    <input type="text" id="botToken" placeholder="123456789:ABCdefGHIjkl...">
+    <label>Chat ID (የባለቤት)</label>
+    <input type="text" id="chatId" placeholder="123456789">
+    <label>የመላኪያ ልዩነት (ሰከንድ)</label>
+    <input type="number" id="intervalSec" value="30" min="10">
+    <button class="btn-secondary" id="saveBtn">አስቀምጥ</button>
+  </div>
+
+  <button class="btn-install hidden" id="installBtn">⬇️ Home Screen ላይ ጫን (Install)</button>
+
+  <button class="btn-start" id="toggleBtn">▶️ ክትትል ጀምር</button>
+  <button class="btn-secondary" id="wakeLockBtn">🔆 ስክሪን ንቁ ማድረጊያ አጥፋ/አብራ</button>
+
+  <div class="card">
+    <div class="info-line"><span>የመጨረሻ Latitude</span><span id="lastLat">-</span></div>
+    <div class="info-line"><span>የመጨረሻ Longitude</span><span id="lastLng">-</span></div>
+    <div class="info-line"><span>ትክክለኛነት (Accuracy)</span><span id="lastAcc">-</span></div>
+    <div class="info-line"><span>የተላከበት ጊዜ</span><span id="lastSent">-</span></div>
+    <div class="info-line"><span>የተላኩ ብዛት</span><span id="sentCount">0</span></div>
+  </div>
+
+  <div class="card">
+    <label style="margin-bottom:8px;">📋 ማስታወሻ (Log)</label>
+    <div class="log" id="logBox"></div>
+  </div>
+
+  <div class="toggle-link" id="clearLogLink">Log አጽዳ</div>
+</div>
+
+<script>
+let watchId = null;
+let sendTimer = null;
+let wakeLock = null;
+let currentPosition = null;
+let sentCount = 0;
+let tracking = false;
+
+const $ = id => document.getElementById(id);
+
+// Load saved settings
+function loadSettings() {
+  $('botToken').value = localStorage.getItem('lt_botToken') || '';
+  $('chatId').value = localStorage.getItem('lt_chatId') || '';
+  $('intervalSec').value = localStorage.getItem('lt_interval') || '30';
+}
+loadSettings();
+
+$('saveBtn').addEventListener('click', () => {
+  localStorage.setItem('lt_botToken', $('botToken').value.trim());
+  localStorage.setItem('lt_chatId', $('chatId').value.trim());
+  localStorage.setItem('lt_interval', $('intervalSec').value);
+  addLog('ቅንብር ተቀምጧል', 'ok');
+});
+
+function addLog(msg, type) {
+  const div = document.createElement('div');
+  div.className = 'log-item ' + (type || '');
+  const time = new Date().toLocaleTimeString('en-GB');
+  div.innerHTML = `<span>${msg}</span><span>${time}</span>`;
+  $('logBox').prepend(div);
+  // keep max 50 entries
+  while ($('logBox').children.length > 50) $('logBox').removeChild($('logBox').lastChild);
+}
+
+$('clearLogLink').addEventListener('click', () => { $('logBox').innerHTML = ''; });
+
+function updateStatusUI(isOn) {
+  $('statusText').textContent = isOn ? 'እየሰራ ነው' : 'ቆሟል';
+  $('statusDot').classList.toggle('on', isOn);
+  $('toggleBtn').textContent = isOn ? '⏹️ ክትትል አቁም' : '▶️ ክትትል ጀምር';
+  $('toggleBtn').className = isOn ? 'btn-stop' : 'btn-start';
+}
+
+async function sendLocationToTelegram(lat, lng, acc) {
+  const token = localStorage.getItem('lt_botToken');
+  const chatId = localStorage.getItem('lt_chatId');
+  if (!token || !chatId) {
+    addLog('Bot Token ወይም Chat ID አልተሞላም', 'err');
+    return;
+  }
+  try {
+    const url = `https://api.telegram.org/bot${token}/sendLocation?chat_id=${chatId}&latitude=${lat}&longitude=${lng}`;
+    const res = await fetch(url);
+    const data = await res.json();
+    if (data.ok) {
+      sentCount++;
+      $('sentCount').textContent = sentCount;
+      $('lastSent').textContent = new Date().toLocaleTimeString('en-GB');
+      addLog(`ቦታ ተልኳል (${lat.toFixed(5)}, ${lng.toFixed(5)})`, 'ok');
+    } else {
+      addLog('የመላክ ስህተት: ' + (data.description || 'unknown'), 'err');
+    }
+  } catch (e) {
+    addLog('የኔትወርክ ስህተት: ' + e.message, 'err');
+  }
+}
+
+function onPositionUpdate(pos) {
+  currentPosition = pos;
+  $('lastLat').textContent = pos.coords.latitude.toFixed(6);
+  $('lastLng').textContent = pos.coords.longitude.toFixed(6);
+  $('lastAcc').textContent = Math.round(pos.coords.accuracy) + ' ሜ';
+}
+
+function onPositionError(err) {
+  addLog('የ GPS ስህተት: ' + err.message, 'err');
+}
+
+async function requestWakeLock() {
+  try {
+    if ('wakeLock' in navigator) {
+      wakeLock = await navigator.wakeLock.request('screen');
+      addLog('ስክሪን ንቁ ማድረጊያ በርቷል', 'ok');
+    }
+  } catch (e) {
+    addLog('ስክሪን ንቁ ማድረጊያ አልተሳካም', 'err');
+  }
+}
+
+$('wakeLockBtn').addEventListener('click', async () => {
+  if (wakeLock) {
+    await wakeLock.release();
+    wakeLock = null;
+    addLog('ስክሪን ንቁ ማድረጊያ ጠፍቷል', '');
+  } else {
+    await requestWakeLock();
+  }
+});
+
+$('toggleBtn').addEventListener('click', () => {
+  if (!tracking) startTracking();
+  else stopTracking();
+});
+
+function startTracking() {
+  const token = localStorage.getItem('lt_botToken');
+  const chatId = localStorage.getItem('lt_chatId');
+  if (!token || !chatId) {
+    addLog('እባክዎ መጀመሪያ Bot Token እና Chat ID ያስገቡና ያስቀምጡ', 'err');
+    return;
+  }
+  if (!navigator.geolocation) {
+    addLog('ይህ መሳሪያ GPS አይደግፍም', 'err');
+    return;
+  }
+  const intervalMs = (parseInt(localStorage.getItem('lt_interval')) || 30) * 1000;
+
+  watchId = navigator.geolocation.watchPosition(onPositionUpdate, onPositionError, {
+    enableHighAccuracy: true, maximumAge: 5000, timeout: 15000
+  });
+
+  sendTimer = setInterval(() => {
+    if (currentPosition) {
+      sendLocationToTelegram(
+        currentPosition.coords.latitude,
+        currentPosition.coords.longitude,
+        currentPosition.coords.accuracy
+      );
+    }
+  }, intervalMs);
+
+  requestWakeLock();
+  tracking = true;
+  updateStatusUI(true);
+  addLog('ክትትል ጀምሯል', 'ok');
+}
+
+function stopTracking() {
+  if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+  if (sendTimer) clearInterval(sendTimer);
+  if (wakeLock) { wakeLock.release(); wakeLock = null; }
+  watchId = null; sendTimer = null;
+  tracking = false;
+  updateStatusUI(false);
+  addLog('ክትትል ቆሟል', '');
+}
+
+// Re-acquire wake lock if page becomes visible again during tracking
+document.addEventListener('visibilitychange', async () => {
+  if (tracking && document.visibilityState === 'visible' && !wakeLock) {
+    await requestWakeLock();
+  }
+});
+
+// --- PWA: inline manifest + service worker (installable) ---
+const manifest = {
+  name: "የቦታ መከታተያ",
+  short_name: "LocationTracker",
+  start_url: ".",
+  display: "standalone",
+  background_color: "#0f2f22",
+  theme_color: "#1a7a4c",
+  icons: [
+    { src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='50' fill='%231a7a4c'/%3E%3Ctext x='50' y='65' font-size='55' text-anchor='middle' fill='white'%3E📍%3C/text%3E%3C/svg%3E", sizes: "192x192", type: "image/svg+xml" }
+  ]
+};
+const manifestBlob = new Blob([JSON.stringify(manifest)], {type:'application/json'});
+const manifestURL = URL.createObjectURL(manifestBlob);
+const link = document.createElement('link');
+link.rel = 'manifest';
+link.href = manifestURL;
+document.head.appendChild(link);
+
+const swCode = `
+self.addEventListener('install', e => self.skipWaiting());
+self.addEventListener('activate', e => self.clients.claim());
+self.addEventListener('fetch', e => {
+  e.respondWith(fetch(e.request).catch(() => new Response('offline')));
+});
+`;
+if ('serviceWorker' in navigator) {
+  try {
+    const swBlob = new Blob([swCode], {type:'application/javascript'});
+    const swURL = URL.createObjectURL(swBlob);
+    navigator.serviceWorker.register(swURL).catch(()=>{});
+  } catch(e) {}
+}
+
+// --- In-app Install button (Add to Home Screen without Chrome menu) ---
+let deferredPrompt = null;
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredPrompt = e;
+  $('installBtn').classList.remove('hidden');
+  addLog('App ለ Install ዝግጁ ነው', 'ok');
+});
+
+$('installBtn').addEventListener('click', async () => {
+  if (!deferredPrompt) {
+    addLog('Install አሁን አይገኝም - ገጹ HTTPS ላይ መሆን አለበት (GitHub Pages) እና App አስቀድሞ ካልተጫነ', 'err');
+    return;
+  }
+  deferredPrompt.prompt();
+  const choice = await deferredPrompt.userChoice;
+  if (choice.outcome === 'accepted') {
+    addLog('App ተጭኗል', 'ok');
+    $('installBtn').classList.add('hidden');
+  } else {
+    addLog('Install ተሰርዟል', '');
+  }
+  deferredPrompt = null;
+});
+
+window.addEventListener('appinstalled', () => {
+  addLog('App በ Home Screen ላይ ተጨምሯል', 'ok');
+  $('installBtn').classList.add('hidden');
+});
+
+// If already running as installed app, hide install button
+if (window.matchMedia('(display-mode: standalone)').matches) {
+  $('installBtn').classList.add('hidden');
+}
+</script>
+</body>
+</html>
